@@ -1,24 +1,25 @@
-import { Xtream, parseServerInput, isMixedContent } from './xtream.js?v=20261107a';
-import * as store from './store.js?v=20261107a';
-import { $, esc, norm, ago, isNew, initials, toast, loading, VList } from './ui.js?v=20261107a';
-import { Player } from './player.js?v=20261107a';
-import { Epg, hhmm, artUrl, MATCH_EARLY } from './epg.js?v=20261107a';
-import { Grid } from './grid.js?v=20261107a';
-import { Mosaic } from './mosaic.js?v=20261107a';
-import { initRemote } from './remote.js?v=20261107a';
-import { channelKey, autoBackups, groupVersions, sportsChannels, SPORTS, findChannels, isForeign } from './backups.js?v=20261107a';
-import { Agenda, eventRow, channelVariants, matchTitle, crest, icon, elapsed, hhmmOf, dayOf, NOW as AG_NOW, DAY as AG_DAY, MINE as AG_MINE, COMPS as AG_COMPS } from './agenda.js?v=20261107a';
-import { Zapper } from './zap.js?v=20261107a';
-import { initTouch } from './touch.js?v=20261107a';
-import { initSync } from './sync.js?v=20261107a';
+import { Xtream, parseServerInput, isMixedContent } from './xtream.js?v=20261204a';
+import * as store from './store.js?v=20261204a';
+import { $, esc, norm, ago, isNew, initials, toast, loading, VList, unicodeRe } from './ui.js?v=20261204a';
+import { Player } from './player.js?v=20261204a';
+import { Epg, hhmm, artUrl, MATCH_EARLY } from './epg.js?v=20261204a';
+import { Grid } from './grid.js?v=20261204a';
+import { Mosaic } from './mosaic.js?v=20261204a';
+import { initRemote } from './remote.js?v=20261204a';
+import { channelKey, autoBackups, groupVersions, sportsChannels, SPORTS, findChannels, isForeign } from './backups.js?v=20261204a';
+import { Agenda, eventRow, channelVariants, matchTitle, crest, icon, elapsed, hhmmOf, dayOf, NOW as AG_NOW, DAY as AG_DAY, MINE as AG_MINE, COMPS as AG_COMPS } from './agenda.js?v=20261204a';
+import { Zapper } from './zap.js?v=20261204a';
+import { initTouch } from './touch.js?v=20261204a';
+import { initSync } from './sync.js?v=20261204a';
 
-const VERSION = '2026-11-07a';
+const VERSION = '2026-12-04a';
 const TYPES = { live: 'Directo', vod: 'Películas', series: 'Series' };
 const FAV = '__fav', ALL = '__all', REC = '__rec', SPORT = '__sport';
 const isSport = id => id === SPORT || String(id).startsWith('sport:');
 const PAD_START = 120, PAD_END = 900;   // catch-up margins (s): matches start late and run over
 const MAX_AGE = 12 * 3600e3;   // refetch lists older than 12 h
-const ADULT_RE = /(^|[^\p{L}])(adult[oa]?s?|xxx|porn\p{L}*|er[oó]tic\p{L}*|hentai)(?!\p{L})|18\s*\+|\+\s*18/iu;
+const ADULT_RE = unicodeRe('(^|[^\\p{L}])(adult[oa]?s?|xxx|porn\\p{L}*|er[oó]tic\\p{L}*|hentai)(?!\\p{L})|18\\s*\\+|\\+\\s*18', 'i',
+  '(^|[^A-Za-z\\u00C0-\\u024F])(adult[oa]?s?|xxx|porn[A-Za-z\\u00C0-\\u024F]*|er[oó]tic[A-Za-z\\u00C0-\\u024F]*|hentai)(?![A-Za-z\\u00C0-\\u024F])|18\\s*\\+|\\+\\s*18');
 const isAdultName = n => ADULT_RE.test(n) && !/adult\s*swim/i.test(n);
 
 let api = null;
@@ -1147,7 +1148,7 @@ let heroList = [], heroAt = 0;
 
 function heroItems() {
   const now = Date.now() / 1000, out = [], d = data.live;
-  const add = x => { if (x?.img && !out.some(o => o.key === x.key || o.img === x.img)) out.push(x); };   // one card per programme
+  const add = x => { if (x && (x.img || x.art) && !out.some(o => o.key === x.key || (x.img && o.img === x.img))) out.push(x); };   // one card per programme
   const live = agenda.events.filter(e => e.t <= now && e.end > now && sportShown(e) && playable(e)).sort((a, b) => isMine(b) - isMine(a));
   const soon = agenda.events.filter(e => e.t > now && e.t < now + 3 * 3600 && isMine(e) && playable(e));
   for (const e of [...live, ...soon]) {
@@ -1170,11 +1171,27 @@ function heroItems() {
       });
     });
   }
+  // Few or no favourites: fill with today's matches, your teams' first (crests when the guide has no picture)
+  if (out.length < 6) {
+    const endOfDay = new Date().setHours(23, 59, 59, 999) / 1000;
+    const today = agenda.events.filter(e => e.end > now && e.t < endOfDay && sportShown(e) && playable(e))
+      .sort((a, b) => isMine(b) - isMine(a) || a.t - b.t);
+    for (const e of today) {
+      if (out.length >= 6) break;
+      const p = eventProg(e), ch = eventChannels(e).find(c => c.item), live = e.t <= now;
+      add({
+        key: 'ev:' + e.id, img: p?.img, act: () => playEvent(e),
+        art: p?.img ? null : `<span class="hero-art">${e.home ? bigCrests(e) : `<span class="hc-sport">${icon(e.sport)}</span>`}</span>`,
+        tag: live ? `<b class="ag-live">DIRECTO</b> ${esc(e.comp)}` : `${isMine(e) ? '★ ' : ''}Hoy ${hhmmOf(e.t)} · ${esc(e.comp)}`,
+        title: e.home ? matchTitle(e, isTeam) : esc(e.title), sub: ch ? `▶ ${esc(ch.name)}` : '', progress: live ? elapsed(e) : null,
+      });
+    }
+  }
   return out.slice(0, 6);
 }
 
 function heroInner(h) {
-  return `${artImg(h.img, 1280, 720, 'hero-img')}<span class="hero-shade"></span>
+  return `${h.img ? artImg(h.img, 1280, 720, 'hero-img') : h.art || ''}<span class="hero-shade"></span>
     <span class="hero-txt"><span class="hero-tag">${h.tag}</span><span class="hero-title">${h.title}</span>
       ${h.sub ? `<span class="hero-sub">${h.sub}</span>` : ''}
       ${h.progress != null ? `<span class="bar"><i style="width:${Math.round(h.progress * 100)}%"></i></span>` : ''}
@@ -1193,7 +1210,7 @@ function heroShow(i) {
   b.innerHTML = heroInner(heroList[heroAt]);
   heroHeld = Date.now();
   const n = heroList[(heroAt + 1) % heroList.length];
-  if (n) new Image().src = artUrl(n.img, 1280, 720);
+  if (n?.img) new Image().src = artUrl(n.img, 1280, 720);
   return true;
 }
 const heroStep = d => heroShow(heroAt + d);
@@ -1916,6 +1933,21 @@ $('#pStart').addEventListener('click', () => {
   if (now) playCatchup(it, now);
 });
 $('#pGuide').addEventListener('click', () => openGuide(player.current));
+
+// Playing a backup channel (Opciones): stay on it as the channel, its favourite, guide and folder.
+player.backupEntries = s => {
+  const ch = liveById(s.id), d = data.live;
+  if (!ch) return [];
+  const f = ch.cats.map(c => d.folderById.get(c)).find(f => f && folderShown('live', f)) || d.folderById.get(ch.cats[0]);
+  const inFolder = async () => { const list = f ? await zapItems(f.id) : []; const at = list.findIndex(x => x.id === ch.id); return at < 0 ? { list: [ch], at: 0 } : { list, at }; };
+  const fav = favCtl('live'), on = fav.has(ch);
+  return [
+    { label: `▶ Quedarse en ${ch.name}`, fn: async () => { const { list, at } = await inFolder(); openLive(list, at, f?.name || ch.name, f?.id); } },
+    { label: on ? `★ Quitar ${ch.name} de favoritos` : `☆ Añadir ${ch.name} a favoritos`, fn: () => { fav.toggle(ch); player.openOptions(); } },
+    { label: `≡ Guía de ${ch.name}`, fn: () => openGuide(ch) },
+    ...(f ? [{ label: `▤ Su carpeta: ${f.name}`, fn: async () => { const { list, at } = await inFolder(); zap.folderId = f.id; zap.showChans(list, f.name, at); } }] : []),
+  ];
+};
 $('#pBackup').addEventListener('click', () => editBackups(player.current));
 
 const DAY = 86400;

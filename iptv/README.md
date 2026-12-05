@@ -73,7 +73,7 @@ Para probarlo: `curl -i 'https://tu-dominio.duckdns.org:8080/?url=http%3A%2F%2Fe
   - la guía de los canales españoles se actualiza cada día de forma automática;
   - en **Ajustes** se puede desactivar.
 - **Agenda deportiva**: partidos de los próximos días con los canales que los emiten. Puedes seguir a tus equipos, pedir un aviso al empezar o grabarlos.
-- **Canales de respaldo**: si un canal se corta, la app pasa sola a otra versión del mismo (FHD, HD, SD…).
+- **Canales de respaldo**: si un canal se corta, la app pasa sola a otra versión del mismo (FHD, HD, SD y, al final, 4K, que suele ir con más retraso). En Opciones se ve qué versión se está emitiendo, y desde ahí puedes quedarte en ella, añadirla a favoritos, ver su guía o abrir su carpeta.
 - **Listas de canales**: se guardan 12 h y se pueden actualizar en cualquier momento desde Ajustes → Actualizar listas. Si un canal no funciona con ninguna de sus versiones, la app vuelve a descargar la lista, porque los proveedores a veces cambian los canales antes de un evento importante, y reintenta con los canales nuevos. El grabador hace lo mismo.
 - **Zapping**: con ▲▼ del mando o deslizando el dedo. El piloto inferior muestra el programa, y «+ info» la sinopsis.
 - **Mosaico**: vista previa de varios canales con una sola conexión.
@@ -168,3 +168,5 @@ Los ficheros son:
 - `recorder/`: el grabador.
 
 Al publicar cambios, sube el número de `?v=` de los imports y `VERSION` en `js/app.js`. Si no, algunos navegadores (el del Tesla, por ejemplo) siguen usando la versión antigua guardada en caché.
+
+Los navegadores que no entienden el JavaScript actual (Firefox 68 en tablets con Android 4.4, por ejemplo) cargan `js/legacy.js` y `css/legacy.css` en su lugar. `js/legacy.js` es la misma app traducida a JavaScript antiguo con [esbuild](https://esbuild.github.io/): regenérala con `tools/legacy.sh` después de cada cambio en `js/` y del cambio de versión, antes de publicar.
